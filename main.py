@@ -63,17 +63,64 @@ class Pemain(pygame.sprite.Sprite):
         self.rect.center = (round(self.posisi.x), round(self.posisi.y))
 
 
+def buat_gambar_meteor(ukuran):
+    """Menggambar meteor sebagai polygon tidak beraturan berwarna cokelat."""
+    gambar = pygame.Surface((ukuran, ukuran), pygame.SRCALPHA)
+    titik = []
+    for i in range(9):
+        sudut = i * math.tau / 9
+        jari = ukuran / 2 * random.uniform(0.72, 1.0)
+        titik.append((ukuran / 2 + jari * math.cos(sudut),
+                      ukuran / 2 + jari * math.sin(sudut)))
+    pygame.draw.polygon(gambar, (146, 104, 72), titik)
+    pygame.draw.polygon(gambar, (92, 64, 44), titik, 3)
+    for _ in range(4):
+        x = random.randrange(ukuran // 4, ukuran * 3 // 4)
+        y = random.randrange(ukuran // 4, ukuran * 3 // 4)
+        pygame.draw.circle(gambar, (110, 78, 54), (x, y), max(2, ukuran // 10))
+    return gambar
+
+
+class Meteor(pygame.sprite.Sprite):
+    """Musuh berupa meteor yang turun dari atas layar sambil berputar."""
+
+    def __init__(self):
+        super().__init__()
+        ukuran = random.choice([30, 38, 46, 56])
+        self.gambar_asli = buat_gambar_meteor(ukuran)
+        self.image = self.gambar_asli
+        self.rect = self.image.get_rect(
+            center=(random.randrange(30, WIDTH - 30), random.randrange(-160, -40)))
+        self.posisi = pygame.Vector2(self.rect.center)
+        self.kecepatan = pygame.Vector2(random.uniform(-35, 35),
+                                        random.uniform(90, 230))
+        self.sudut = 0
+        self.putaran = random.uniform(-90, 90)
+        self.radius = ukuran // 2 - 4
+
+    def update(self, dt):
+        self.posisi += self.kecepatan * dt
+        self.sudut = (self.sudut + self.putaran * dt) % 360
+        self.image = pygame.transform.rotate(self.gambar_asli, self.sudut)
+        self.rect = self.image.get_rect(center=(round(self.posisi.x),
+                                                round(self.posisi.y)))
+        if self.rect.top > HEIGHT + 10 or self.rect.right < -20 or self.rect.left > WIDTH + 20:
+            self.__init__()  # muncul lagi dari atas
+
+
 class Game:
     """Menampung keadaan permainan dan menggambar satu frame."""
 
     def __init__(self):
         self.pemain = Pemain()
-        self.semua_sprite = pygame.sprite.Group(self.pemain)
+        self.meteor = pygame.sprite.Group(Meteor() for _ in range(8))
+        self.semua_sprite = pygame.sprite.Group(self.pemain, *self.meteor)
         self.bintang = [(random.randrange(WIDTH), random.randrange(HEIGHT),
                          random.choice([1, 1, 2])) for _ in range(90)]
 
     def update(self, dt, tombol):
         self.pemain.update(dt, tombol)
+        self.meteor.update(dt)
         # Bintang latar bergerak turun agar terasa pesawat sedang melaju.
         self.bintang = [(x, (y + 55 * dt) % HEIGHT, r)
                         for x, y, r in self.bintang]
