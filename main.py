@@ -44,6 +44,7 @@ class Pemain(pygame.sprite.Sprite):
         self.rect = self.image.get_rect(centerx=WIDTH // 2, bottom=HEIGHT - 16)
         self.posisi = pygame.Vector2(self.rect.center)
         self.kecepatan = 330
+        self.jeda_tembak = 0
 
     def update(self, dt, tombol):
         arah = pygame.Vector2(0, 0)
@@ -108,19 +109,54 @@ class Meteor(pygame.sprite.Sprite):
             self.__init__()  # muncul lagi dari atas
 
 
+class Peluru(pygame.sprite.Sprite):
+    """Peluru yang ditembakkan pemain ke atas."""
+
+    def __init__(self, x, y):
+        super().__init__()
+        self.image = pygame.Surface((6, 16), pygame.SRCALPHA)
+        pygame.draw.ellipse(self.image, YELLOW, (0, 0, 6, 16))
+        pygame.draw.ellipse(self.image, WHITE, (2, 2, 2, 8))
+        self.rect = self.image.get_rect(center=(x, y))
+        self.posisi = pygame.Vector2(x, y)
+
+    def update(self, dt):
+        self.posisi.y -= 560 * dt
+        self.rect.center = (round(self.posisi.x), round(self.posisi.y))
+        if self.rect.bottom < 0:
+            self.kill()
+
+
 class Game:
     """Menampung keadaan permainan dan menggambar satu frame."""
 
     def __init__(self):
         self.pemain = Pemain()
         self.meteor = pygame.sprite.Group(Meteor() for _ in range(8))
+        self.peluru = pygame.sprite.Group()
         self.semua_sprite = pygame.sprite.Group(self.pemain, *self.meteor)
+        self.skor = 0
+        self.font = pygame.font.Font(None, 30)
         self.bintang = [(random.randrange(WIDTH), random.randrange(HEIGHT),
                          random.choice([1, 1, 2])) for _ in range(90)]
 
     def update(self, dt, tombol):
         self.pemain.update(dt, tombol)
         self.meteor.update(dt)
+        self.peluru.update(dt)
+        self.pemain.jeda_tembak -= dt
+        if pygame.K_SPACE in tombol and self.pemain.jeda_tembak <= 0:
+            self.pemain.jeda_tembak = 0.22
+            peluru = Peluru(self.pemain.rect.centerx, self.pemain.rect.top)
+            self.peluru.add(peluru)
+            self.semua_sprite.add(peluru)
+        # Tabrakan peluru dengan meteor: keduanya hilang, skor bertambah.
+        kena = pygame.sprite.groupcollide(self.meteor, self.peluru, True, True)
+        for _meteor in kena:
+            self.skor += 10
+            meteor_baru = Meteor()
+            self.meteor.add(meteor_baru)
+            self.semua_sprite.add(meteor_baru)
         # Bintang latar bergerak turun agar terasa pesawat sedang melaju.
         self.bintang = [(x, (y + 55 * dt) % HEIGHT, r)
                         for x, y, r in self.bintang]
@@ -130,6 +166,8 @@ class Game:
         for x, y, r in self.bintang:
             pygame.draw.circle(layar, WHITE, (int(x), int(y)), r)
         self.semua_sprite.draw(layar)
+        teks = self.font.render(f"Skor: {self.skor}", True, WHITE)
+        layar.blit(teks, (12, 10))
 
 
 def tombol_tertekan():
