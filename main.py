@@ -129,12 +129,23 @@ def tint_merah(gambar):
     return hasil
 
 class Gambar:
-    """Memuat sprite ninja CC0 dari folder img; latar digambar di kode."""
+    """Memuat sprite ninja dan musuh CC0 dari folder img.
+
+    Musuh adalah varian merah (tint di kode) dari sprite ninja dan
+    samurai paket "Ninja Adventure" oleh Pixel-Boy dan AAA (CC0).
+    """
 
     def __init__(self):
         self.latar = buat_latar()
         self.ninja = [muat_gambar(f"ninja_{i}.png") for i in range(4)]
         self.ninja_kecil = pygame.transform.scale(self.ninja[0], (24, 24))
+        samurai = [muat_gambar(f"samurai_{i}.png") for i in range(4)]
+        self.musuh = []
+        for rangkaian in (self.ninja, samurai):
+            merah = [tint_merah(bingkai) for bingkai in rangkaian]
+            self.musuh.append(merah)
+            self.musuh.append(
+                [pygame.transform.scale(b, (60, 60)) for b in merah])
 
 class Ninja(pygame.sprite.Sprite):
     """Ninja pemain: gerak 4 arah, lempar shuriken, ambil bonus."""
@@ -214,19 +225,69 @@ class Ninja(pygame.sprite.Sprite):
         self.waktu_sembunyi = CONFIG["lama_sembunyi"]
         self.rect.center = (CONFIG["lebar"] // 2, CONFIG["tinggi"] + 200)
 
+class Musuh(pygame.sprite.Sprite):
+    """Ninja musuh merah yang turun dari atas sambil bergoyang."""
+
+    def __init__(self, gambar):
+        super().__init__()
+        self.bingkai = random.choice(gambar.musuh)
+        self.image = self.bingkai[0]
+        self.rect = self.image.get_rect()
+        self.waktu_animasi = random.uniform(0, 1)
+        self.radius = max(14, int(self.rect.width * 0.45))
+        self.nilai = max(10, 70 - self.radius)
+        self.posisi = pygame.Vector2(
+            random.randrange(40, CONFIG["lebar"] - 40),
+            random.randrange(-180, -50))
+        self.kecepatan_turun = random.uniform(90, 230)
+        self.goyang = random.uniform(0, math.tau)
+        self.lebar_goyang = random.uniform(20, 60)
+        self.sudut = 0.0
+        self.rect.center = (round(self.posisi.x), round(self.posisi.y))
+
+    def update(self, dt):
+        self.posisi.y += self.kecepatan_turun * dt
+        self.goyang += dt * 2.2
+        x = self.posisi.x + math.sin(self.goyang) * self.lebar_goyang * dt
+        self.sudut = math.sin(self.goyang) * 14  # miring kiri-kanan
+        self.waktu_animasi += dt
+        indeks = int(self.waktu_animasi / 0.16) % len(self.bingkai)
+        self.image = pygame.transform.rotate(self.bingkai[indeks],
+                                             self.sudut)
+        self.rect = self.image.get_rect(center=(round(x),
+                                                round(self.posisi.y)))
+        if self.rect.top > CONFIG["tinggi"] + 12:
+            # Muncul lagi dari atas dengan kecepatan baru.
+            self.posisi.update(
+                random.randrange(40, CONFIG["lebar"] - 40),
+                random.randrange(-180, -50))
+            self.kecepatan_turun = random.uniform(90, 230)
+            self.rect.center = (round(self.posisi.x),
+                                round(self.posisi.y))
+
 class Permainan:
-    """Tahap 1: latar malam dan ninja yang bisa digerakkan."""
+    """Tahap 2: ninja melawan musuh merah yang turun dari atas."""
 
     def __init__(self):
         self.gambar_aset = Gambar()
         self.ninja = Ninja(self.gambar_aset)
+        self.semua = pygame.sprite.Group(self.ninja)
+        self.musuh = pygame.sprite.Group()
+        for _ in range(CONFIG["jumlah_musuh"]):
+            self.tambah_musuh()
+
+    def tambah_musuh(self):
+        musuh = Musuh(self.gambar_aset)
+        self.musuh.add(musuh)
+        self.semua.add(musuh)
 
     def update(self, dt, tombol):
         self.ninja.gerak(dt, tombol)
+        self.musuh.update(dt)
 
     def gambar(self, layar):
         layar.blit(self.gambar_aset.latar, (0, 0))
-        layar.blit(self.ninja.image, self.ninja.rect)
+        self.semua.draw(layar)
 
 # ---------------------------------------------------------------------------
 # Loop utama
