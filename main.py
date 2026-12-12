@@ -54,6 +54,10 @@ WARNA = {
     "daun": (74, 160, 84),
 }
 
+
+# ---------------------------------------------------------------------------
+# Gambar yang dibuat dari kode (tanpa file aset)
+# ---------------------------------------------------------------------------
 def buat_latar():
     """Latar malam: langit gelap, bintang, bulan, gunung, dan bambu."""
     latar = pygame.Surface((CONFIG["lebar"], CONFIG["tinggi"]))
@@ -100,6 +104,7 @@ def buat_latar():
                      (0, CONFIG["tinggi"] - 26, CONFIG["lebar"], 26))
     return latar
 
+
 FOLDER_ASET = Path(__file__).resolve().parent / "img"
 
 
@@ -128,11 +133,15 @@ def tint_merah(gambar):
                               int(r * 0.55), a))
     return hasil
 
-class Gambar:
-    """Memuat sprite ninja dan musuh CC0 dari folder img.
 
-    Musuh adalah varian merah (tint di kode) dari sprite ninja dan
-    samurai paket "Ninja Adventure" oleh Pixel-Boy dan AAA (CC0).
+class Gambar:
+    """Memuat semua sprite CC0 dari folder img sekali di awal.
+
+    Ninja dan samurai dari paket "Ninja Adventure" (Pixel-Boy & AAA,
+    CC0); musuh adalah varian merahnya lewat tint di kode. Shuriken
+    dan bintang emas dari "Shuriken pixel art" oleh Loel (CC0).
+    Ikon hati juga dari paket Ninja Adventure. Latar malam digambar
+    di kode oleh buat_latar().
     """
 
     def __init__(self):
@@ -140,6 +149,7 @@ class Gambar:
         self.ninja = [muat_gambar(f"ninja_{i}.png") for i in range(4)]
         self.ninja_kecil = pygame.transform.scale(self.ninja[0], (24, 24))
         samurai = [muat_gambar(f"samurai_{i}.png") for i in range(4)]
+        # Musuh: ninja merah dan samurai merah, dua ukuran.
         self.musuh = []
         for rangkaian in (self.ninja, samurai):
             merah = [tint_merah(bingkai) for bingkai in rangkaian]
@@ -150,6 +160,50 @@ class Gambar:
         self.bonus = {"ganda": muat_gambar("bintang.png"),
                       "obat": muat_gambar("hati.png")}
 
+
+class PembuatSuara:
+    """Membuat efek suara dari gelombang sinus; tanpa file audio."""
+
+    def __init__(self):
+        try:
+            pygame.mixer.init()
+            self.aktif = True
+        except pygame.error:
+            self.aktif = False
+        self.lempar = self._nada(1100, 0.08, 0.10, turun=True)
+        self.kena = self._nada(180, 0.22, 0.26, turun=True)
+        self.bonus = self._nada(700, 0.10, 0.16, turun=False)
+        self.bonus2 = self._nada(1050, 0.12, 0.16, turun=False)
+        self.kalah = self._nada(110, 0.5, 0.32, turun=True)
+
+    def _nada(self, frekuensi, durasi, volume, turun):
+        if not self.aktif:
+            return None
+        try:
+            laju = pygame.mixer.get_init()[0]
+        except (TypeError, pygame.error):
+            return None
+        jumlah = int(laju * durasi)
+        sampel = array("h")
+        for i in range(jumlah):
+            t = i / jumlah
+            nada = frekuensi * (1 - 0.6 * t) if turun \
+                else frekuensi * (1 + 0.5 * t)
+            nilai = int(32767 * volume * (1 - t)
+                        * math.sin(2 * math.pi * nada * i / laju))
+            sampel.append(nilai)
+            sampel.append(nilai)  # stereo: kiri dan kanan sama
+        return pygame.mixer.Sound(buffer=sampel.tobytes())
+
+    @staticmethod
+    def mainkan(suara):
+        if suara is not None:
+            suara.play()
+
+
+# ---------------------------------------------------------------------------
+# Sprite
+# ---------------------------------------------------------------------------
 class Ninja(pygame.sprite.Sprite):
     """Ninja pemain: gerak 4 arah, lempar shuriken, ambil bonus."""
 
@@ -228,6 +282,7 @@ class Ninja(pygame.sprite.Sprite):
         self.waktu_sembunyi = CONFIG["lama_sembunyi"]
         self.rect.center = (CONFIG["lebar"] // 2, CONFIG["tinggi"] + 200)
 
+
 class Musuh(pygame.sprite.Sprite):
     """Ninja musuh merah yang turun dari atas sambil bergoyang."""
 
@@ -268,6 +323,7 @@ class Musuh(pygame.sprite.Sprite):
             self.rect.center = (round(self.posisi.x),
                                 round(self.posisi.y))
 
+
 class Shuriken(pygame.sprite.Sprite):
     """Bintang lempar yang melesat ke atas sambil berputar."""
 
@@ -288,6 +344,7 @@ class Shuriken(pygame.sprite.Sprite):
         if self.rect.bottom < 0:
             self.kill()
 
+
 class BonusJatuh(pygame.sprite.Sprite):
     """Bonus jatuh: 'ganda' = shuriken ganda, 'obat' = tenaga +30."""
 
@@ -304,13 +361,74 @@ class BonusJatuh(pygame.sprite.Sprite):
         if self.rect.top > CONFIG["tinggi"]:
             self.kill()
 
+
+class Asap(pygame.sprite.Sprite):
+    """Kepulan asap dan daun beterbangan saat musuh kena shuriken."""
+
+    def __init__(self, x, y, besar=False):
+        super().__init__()
+        self.ukuran = 84 if besar else 58
+        self.image = pygame.Surface((self.ukuran, self.ukuran),
+                                    pygame.SRCALPHA)
+        self.rect = self.image.get_rect(center=(x, y))
+        self.umur = 0.0
+        self.lama = 0.55
+        self.partikel = []
+        for _ in range(14 if besar else 10):
+            sudut = random.uniform(0, math.tau)
+            laju = random.uniform(30, 110)
+            self.partikel.append({
+                "x": self.ukuran / 2, "y": self.ukuran / 2,
+                "vx": math.cos(sudut) * laju,
+                "vy": math.sin(sudut) * laju - 30,
+                "r": random.uniform(4, 9),
+                "daun": random.random() < 0.4,
+            })
+        self._gambar()
+
+    def _gambar(self):
+        self.image.fill((0, 0, 0, 0))
+        sisa = max(0.0, 1 - self.umur / self.lama)
+        for p in self.partikel:
+            if p["daun"]:
+                warna = WARNA["daun"] + (int(230 * sisa),)
+                pygame.draw.ellipse(
+                    self.image, warna,
+                    (p["x"] - 6, p["y"] - 3, 12, 6))
+            else:
+                warna = WARNA["asap"] + (int(190 * sisa),)
+                pygame.draw.circle(self.image, warna,
+                                   (round(p["x"]), round(p["y"])),
+                                   round(p["r"] * (1.6 - sisa)))
+
+    def update(self, dt):
+        self.umur += dt
+        if self.umur >= self.lama:
+            self.kill()
+            return
+        for p in self.partikel:
+            p["x"] += p["vx"] * dt
+            p["y"] += p["vy"] * dt
+            p["vy"] -= 40 * dt  # asap naik perlahan
+        self._gambar()
+
+
+# ---------------------------------------------------------------------------
+# Permainan
+# ---------------------------------------------------------------------------
 class Permainan:
-    """Tahap 4: bilah tenaga, 3 nyawa, dan bonus jatuh."""
+    """Memegang seluruh keadaan game: state, grup sprite, skor, HUD."""
 
     def __init__(self):
         self.gambar_aset = Gambar()
+        self.suara = PembuatSuara()
         self.font_kecil = pygame.font.Font(None, 30)
+        self.font_besar = pygame.font.Font(None, 76)
+        self.font_sedang = pygame.font.Font(None, 36)
+        self.state = "mulai"  # mulai | main | selesai
+        self.asap_kekalahan = None
         self.mulai_baru()
+        self.state = "mulai"  # layar mulai dulu; Spasi memulai misi
 
     def mulai_baru(self):
         self.ninja = Ninja(self.gambar_aset)
@@ -321,17 +439,20 @@ class Permainan:
         self.skor = 0
         for _ in range(CONFIG["jumlah_musuh"]):
             self.tambah_musuh()
+        self.state = "main"
 
     def tambah_musuh(self):
         musuh = Musuh(self.gambar_aset)
         self.musuh.add(musuh)
         self.semua.add(musuh)
 
+    # -- lemparan ------------------------------------------------------------
     def lempar(self):
         ninja = self.ninja
         if not ninja.boleh_lempar():
             return
         ninja.catat_lemparan()
+        self.suara.mainkan(self.suara.lempar)
         if ninja.level_shuriken >= 2:
             posisi = [ninja.rect.left, ninja.rect.right]
             titik_y = ninja.rect.centery
@@ -343,17 +464,30 @@ class Permainan:
             self.shuriken.add(bintang)
             self.semua.add(bintang)
 
+    # -- update --------------------------------------------------------------
     def update(self, dt, tombol):
+        if self.state == "mulai":
+            if tombol[pygame.K_SPACE] or tombol[pygame.K_RETURN]:
+                self.mulai_baru()
+            return
+        if self.state == "selesai":
+            if tombol[pygame.K_SPACE] or tombol[pygame.K_RETURN] \
+                    or tombol[pygame.K_r]:
+                self.mulai_baru()
+            return
+
         self.ninja.gerak(dt, tombol)
         if tombol[pygame.K_SPACE]:
             self.lempar()
         self.semua.update(dt)
 
-        # Shuriken mengenai musuh: skor, kadang bonus jatuh.
+        # Shuriken mengenai musuh: skor, asap, kadang bonus jatuh.
         kena = pygame.sprite.groupcollide(
             self.musuh, self.shuriken, True, True)
         for musuh_kena in kena:
             self.skor += musuh_kena.nilai
+            self.suara.mainkan(self.suara.kena)
+            self.semua.add(Asap(*musuh_kena.rect.center))
             if random.random() < CONFIG["peluang_bonus"]:
                 bonus = BonusJatuh(self.gambar_aset,
                                    *musuh_kena.rect.center)
@@ -361,13 +495,15 @@ class Permainan:
                 self.semua.add(bonus)
             self.tambah_musuh()
 
-        # Ninja mengambil bonus: bintang = shuriken ganda, hati = obat.
+        # Ninja mengambil bonus yang jatuh.
         for bonus in pygame.sprite.spritecollide(
                 self.ninja, self.bonus, True):
             if bonus.jenis == "ganda":
                 self.ninja.naikkan_shuriken()
+                self.suara.mainkan(self.suara.bonus2)
             else:
                 self.ninja.tambah_tenaga(30)
+                self.suara.mainkan(self.suara.bonus)
 
         # Musuh menabrak ninja: tenaga berkurang, nyawa bisa hilang.
         if not self.ninja.tersembunyi:
@@ -375,13 +511,26 @@ class Permainan:
                 self.ninja, self.musuh, True, pygame.sprite.collide_circle)
             for musuh_kena in tabrakan:
                 self.ninja.tenaga -= musuh_kena.radius * 2
+                self.semua.add(Asap(*musuh_kena.rect.center))
                 self.tambah_musuh()
                 if self.ninja.tenaga <= 0:
                     self.ninja.nyawa -= 1
                     self.ninja.tenaga = 100
+                    self.suara.mainkan(self.suara.kalah)
+                    asap = Asap(*self.ninja.rect.center, besar=True)
+                    self.semua.add(asap)
+                    self.asap_kekalahan = asap
                     self.ninja.sembunyikan()
-        if self.ninja.nyawa <= 0:
-            self.mulai_baru()  # layar game over baru ada di tahap 5
+
+        # Nyawa habis dan asap kekalahan selesai -> misi gagal.
+        if self.ninja.nyawa <= 0 and self.asap_kekalahan is not None \
+                and not self.asap_kekalahan.alive():
+            self.state = "selesai"
+
+    # -- gambar --------------------------------------------------------------
+    def tulis_teks(self, layar, teks, font, x, y, warna=WARNA["putih"]):
+        permukaan = font.render(teks, True, warna)
+        layar.blit(permukaan, permukaan.get_rect(center=(x, y)))
 
     def gambar_bilah_tenaga(self, layar, x, y, persen):
         persen = max(0, min(100, persen))
@@ -391,16 +540,45 @@ class Permainan:
 
     def gambar(self, layar):
         layar.blit(self.gambar_aset.latar, (0, 0))
+        if self.state == "mulai":
+            self.tulis_teks(layar, "NINJA", self.font_besar,
+                            CONFIG["lebar"] // 2, CONFIG["tinggi"] // 4,
+                            WARNA["emas"])
+            self.tulis_teks(layar, "Lawan ninja musuh merah!",
+                            self.font_sedang, CONFIG["lebar"] // 2,
+                            CONFIG["tinggi"] // 2 - 40)
+            self.tulis_teks(layar, "Panah/WASD gerak, Spasi lempar shuriken",
+                            self.font_kecil, CONFIG["lebar"] // 2,
+                            CONFIG["tinggi"] // 2)
+            self.tulis_teks(layar, "Tekan Spasi untuk mulai",
+                            self.font_kecil, CONFIG["lebar"] // 2,
+                            CONFIG["tinggi"] * 3 // 4, WARNA["emas"])
+            return
         for sprite in self.semua:
             if sprite is self.ninja and self.ninja.tersembunyi:
                 continue
             layar.blit(sprite.image, sprite.rect)
-        teks = self.font_kecil.render(str(self.skor), True, WARNA["putih"])
-        layar.blit(teks, teks.get_rect(center=(CONFIG["lebar"] // 2, 20)))
+        self.tulis_teks(layar, str(self.skor), self.font_kecil,
+                        CONFIG["lebar"] // 2, 20)
         self.gambar_bilah_tenaga(layar, 10, 10, self.ninja.tenaga)
         for i in range(max(0, self.ninja.nyawa)):
             layar.blit(self.gambar_aset.ninja_kecil,
                        (CONFIG["lebar"] - 86 + i * 26, 6))
+        if self.state == "selesai":
+            gelap = pygame.Surface((CONFIG["lebar"], CONFIG["tinggi"]),
+                                   pygame.SRCALPHA)
+            gelap.fill((0, 0, 0, 170))
+            layar.blit(gelap, (0, 0))
+            self.tulis_teks(layar, "MISI GAGAL", self.font_besar,
+                            CONFIG["lebar"] // 2, CONFIG["tinggi"] // 2 - 70,
+                            (240, 80, 80))
+            self.tulis_teks(layar, f"Skor akhir: {self.skor}",
+                            self.font_sedang, CONFIG["lebar"] // 2,
+                            CONFIG["tinggi"] // 2)
+            self.tulis_teks(layar, "Tekan Spasi untuk main lagi",
+                            self.font_kecil, CONFIG["lebar"] // 2,
+                            CONFIG["tinggi"] // 2 + 50, WARNA["emas"])
+
 
 # ---------------------------------------------------------------------------
 # Loop utama
@@ -430,6 +608,7 @@ def jalankan():
         if uji_frame and frame >= uji_frame:
             berjalan = False
     pygame.quit()
+
 
 if __name__ == "__main__":
     jalankan()

@@ -1,6 +1,6 @@
 # Game Ninja vs Musuh
 
-Tahap 4 — bilah tenaga, nyawa, dan bonus jatuh.
+Tahap 5 — versi lengkap: asap, suara, layar mulai & game over.
 
 Game tembak-tembakan bertema ninja dengan Python dan Pygame: ninja biru
 di bawah layar melempar shuriken ke ninja musuh merah yang turun dari
