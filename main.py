@@ -146,6 +146,7 @@ class Gambar:
             self.musuh.append(merah)
             self.musuh.append(
                 [pygame.transform.scale(b, (60, 60)) for b in merah])
+        self.shuriken = muat_gambar("shuriken.png")
 
 class Ninja(pygame.sprite.Sprite):
     """Ninja pemain: gerak 4 arah, lempar shuriken, ambil bonus."""
@@ -265,14 +266,40 @@ class Musuh(pygame.sprite.Sprite):
             self.rect.center = (round(self.posisi.x),
                                 round(self.posisi.y))
 
+class Shuriken(pygame.sprite.Sprite):
+    """Bintang lempar yang melesat ke atas sambil berputar."""
+
+    def __init__(self, gambar, x, y):
+        super().__init__()
+        self.gambar_asli = gambar.shuriken
+        self.image = self.gambar_asli
+        self.rect = self.image.get_rect(center=(x, y))
+        self.posisi = pygame.Vector2(x, y)
+        self.sudut = random.uniform(0, 360)
+
+    def update(self, dt):
+        self.posisi.y -= CONFIG["kecepatan_shuriken"] * dt
+        self.sudut = (self.sudut + 900 * dt) % 360
+        self.image = pygame.transform.rotate(self.gambar_asli, self.sudut)
+        self.rect = self.image.get_rect(
+            center=(round(self.posisi.x), round(self.posisi.y)))
+        if self.rect.bottom < 0:
+            self.kill()
+
 class Permainan:
-    """Tahap 2: ninja melawan musuh merah yang turun dari atas."""
+    """Tahap 3: shuriken, tabrakan, dan skor."""
 
     def __init__(self):
         self.gambar_aset = Gambar()
+        self.font_kecil = pygame.font.Font(None, 30)
+        self.mulai_baru()
+
+    def mulai_baru(self):
         self.ninja = Ninja(self.gambar_aset)
         self.semua = pygame.sprite.Group(self.ninja)
         self.musuh = pygame.sprite.Group()
+        self.shuriken = pygame.sprite.Group()
+        self.skor = 0
         for _ in range(CONFIG["jumlah_musuh"]):
             self.tambah_musuh()
 
@@ -281,13 +308,32 @@ class Permainan:
         self.musuh.add(musuh)
         self.semua.add(musuh)
 
+    def lempar(self):
+        if not self.ninja.boleh_lempar():
+            return
+        self.ninja.catat_lemparan()
+        bintang = Shuriken(self.gambar_aset, self.ninja.rect.centerx,
+                           self.ninja.rect.top)
+        self.shuriken.add(bintang)
+        self.semua.add(bintang)
+
     def update(self, dt, tombol):
         self.ninja.gerak(dt, tombol)
-        self.musuh.update(dt)
+        if tombol[pygame.K_SPACE]:
+            self.lempar()
+        self.semua.update(dt)
+        # Shuriken mengenai musuh: musuh hilang, skor bertambah.
+        kena = pygame.sprite.groupcollide(
+            self.musuh, self.shuriken, True, True)
+        for musuh_kena in kena:
+            self.skor += musuh_kena.nilai
+            self.tambah_musuh()
 
     def gambar(self, layar):
         layar.blit(self.gambar_aset.latar, (0, 0))
         self.semua.draw(layar)
+        teks = self.font_kecil.render(str(self.skor), True, WARNA["putih"])
+        layar.blit(teks, teks.get_rect(center=(CONFIG["lebar"] // 2, 20)))
 
 # ---------------------------------------------------------------------------
 # Loop utama
